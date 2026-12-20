@@ -4,6 +4,8 @@ How the plugin gets into Obsidian's community plugin directory. Checked December
 
 ## Steps
 
+Status: steps 1–3 done for 0.1.0 (2026-12-20); step 4 waits for the submission.
+
 1. Make the repository public. Root needs `README.md`, `LICENSE` and `manifest.json` (done).
 2. Build: `npm run build`.
 3. Make a GitHub release whose tag is the manifest version, with three assets:
