@@ -994,7 +994,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
       const lower = text.toLowerCase()
       let i = lower.indexOf(q)
       if (i < 0) continue
-      const frag = dom.createDocumentFragment()
+      const frag = createFragment()
       let from = 0
       while (i >= 0) {
         frag.append(text.slice(from, i))

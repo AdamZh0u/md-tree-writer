@@ -5,7 +5,8 @@ How the plugin gets into Obsidian's community plugin directory. Checked December
 ## Steps
 
 Status: 0.1.0 released and submitted (2026-12-20). The review bot asked for changes; 0.1.1
-answers them (`npm run lint` is clean).
+and 0.1.2 answer them. The bot finds more than `npm run lint` does (it flagged `SettingTab.update`,
+a 1.13 API, and `createDocumentFragment`): read its report on the plugin page after each release.
 
 1. Make the repository public. Root needs `README.md`, `LICENSE` and `manifest.json` (done).
 2. Build: `npm run build`.

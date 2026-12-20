@@ -265,7 +265,8 @@ class SettingsTab extends PluginSettingTab {
   }
 
   getSettingDefinitions(): SettingDefinitionItem[] {
-    return settingDefinitions(this.plugin, () => this.update())
+    // Obsidian calls this only on 1.13 and later, where update() exists.
+    return settingDefinitions(this.plugin, () => requireApiVersion('1.13.0') && this.update())
   }
 
   // Writes through the plugin, so open views follow the change.

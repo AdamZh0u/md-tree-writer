@@ -1,7 +1,7 @@
 {
   "id": "md-tree-writer",
   "name": "MD Tree Writer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "1.5.1",
   "description": "Write Markdown as a tree of cards in columns: plan the outline on the left, write the text on the right.",
   "author": "Adam Zhou",
