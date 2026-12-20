@@ -118,6 +118,7 @@ npm install
 npm run build          # dist/
 npm test               # tree tests (node)
 npm run typecheck
+npm run lint           # the checks of the Obsidian plugin review
 npm run dev            # rebuild on save
 ```
 

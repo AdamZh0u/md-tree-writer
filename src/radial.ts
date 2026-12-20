@@ -125,8 +125,7 @@ export function ring(host: HTMLElement, on: RingHandlers, signal: AbortSignal, o
   )
 
   // The minimap: the nearest card to the pointer; press and drag sweeps the columns along.
-  const tip = dom.createElement('div')
-  tip.className = 'tip'
+  const tip = createDiv({ cls: 'tip' })
   tip.hidden = true
   let hovered: Card | null = null
   function nearest(e: MouseEvent): Card | null {

@@ -30,6 +30,11 @@ type CM = {
 }
 type Owner = Record<string, unknown>
 type NativeClass = new (app: App, el: HTMLElement, owner: Owner) => Native
+/** An embedded note and the registry that makes one: only the parts used here. */
+type Embed = { load(): void; unload(): void; showEditor(): void; editable: boolean; editMode?: object }
+type Registry = {
+  embedByExtension?: Record<string, ((ctx: { app: App; containerEl: HTMLElement; state: object }, file: null, subpath: string) => Embed | undefined) | undefined>
+}
 
 let found: NativeClass | null | undefined
 
@@ -38,15 +43,15 @@ function nativeClass(app: App): NativeClass | null {
   if (found !== undefined) return found
   found = null
   try {
-    const registry = (app as unknown as { embedRegistry?: { embedByExtension?: Record<string, Function> } }).embedRegistry
+    const registry = (app as unknown as { embedRegistry?: Registry }).embedRegistry
     const embed = registry?.embedByExtension?.md?.({ app, containerEl: createDiv(), state: {} }, null, '')
     if (!embed) return null
     embed.load()
     embed.editable = true
     embed.showEditor()
-    const base = Object.getPrototypeOf(Object.getPrototypeOf(embed.editMode ?? {}))
+    const base = Object.getPrototypeOf(Object.getPrototypeOf(embed.editMode ?? {})) as { constructor?: unknown; buildLocalExtensions?: unknown } | null
     embed.unload()
-    if (typeof base?.constructor === 'function' && typeof base.buildLocalExtensions === 'function') found = base.constructor
+    if (typeof base?.constructor === 'function' && typeof base.buildLocalExtensions === 'function') found = base.constructor as NativeClass
   } catch (err) {
     console.warn('md-tree-writer: no native editor, using CodeMirror', err)
   }
@@ -84,8 +89,7 @@ export function nativeEditor(app: App, parent: Component, file: () => TFile | nu
   }
 
   return (init: EditorInit): CardEditor => {
-    const dom = init.doc.createElement('div')
-    dom.className = 'tv-native'
+    const dom = createDiv({ cls: 'tv-native' })
     // The owner stands in for the MarkdownView the editor expects.
     const owner: Owner = {
       app,
@@ -102,7 +106,7 @@ export function nativeEditor(app: App, parent: Component, file: () => TFile | nu
     ed.sourceMode = false
     parent.addChild(ed)
     ed.set(init.text, false)
-    ed.onChange = init.onChange
+    ed.onChange = (text) => init.onChange(text)
 
     // The view's own keys (save, split, search…) win over Obsidian hotkeys while the card is
     // open: a match in this scope stops the search for hotkeys; returning true lets the key go

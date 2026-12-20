@@ -8,7 +8,10 @@ import {
   Plugin,
   PluginSettingTab,
   Setting,
+  type SettingDefinition,
+  type SettingDefinitionItem,
   TextFileView,
+  requireApiVersion,
   TFile,
   WorkspaceLeaf
 } from 'obsidian'
@@ -52,7 +55,6 @@ class TreeView extends TextFileView {
   async onOpen() {
     this.addAction('settings', 'MD Tree Writer settings', () => new SettingsModal(this.app, this.plugin).open())
     this.addAction('file-text', 'Open as Markdown', () => openAs(this.leaf, 'markdown'))
-    this.contentEl.addClass('tv-obsidian')
     this.registerEvent(this.app.workspace.on('css-change', () => this.view?.setDark(isDark())))
     this.registerDomEvent(this.contentEl, 'click', (e) => {
       const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.internal-link')
@@ -93,22 +95,22 @@ class TreeView extends TextFileView {
   private remount() {
     this.unmount()
     this.md.load()
-    const self = this
+    const read = () => this.data
     const root = this.contentEl.createDiv()
     this.view = mount(
       root,
       {
         get value() {
-          return self.data
+          return read()
         },
         readOnly: false,
-        change(text) {
-          self.data = text
-          self.requestSave()
+        change: (text) => {
+          this.data = text
+          this.requestSave()
         },
-        onReplace(handler) {
-          self.replace.add(handler)
-          return { dispose: () => self.replace.delete(handler) }
+        onReplace: (handler) => {
+          this.replace.add(handler)
+          return { dispose: () => this.replace.delete(handler) }
         }
       },
       {
@@ -137,7 +139,7 @@ class TreeView extends TextFileView {
   }
 }
 
-const isDark = () => document.body.classList.contains('theme-dark')
+const isDark = () => activeDocument.body.classList.contains('theme-dark')
 
 function openAs(leaf: WorkspaceLeaf, type: 'markdown' | typeof VIEW) {
   const file = (leaf.view as { file?: TFile | null }).file
@@ -145,59 +147,88 @@ function openAs(leaf: WorkspaceLeaf, type: 'markdown' | typeof VIEW) {
   void leaf.setViewState({ type, state: { file: file.path }, active: true })
 }
 
-/** One form for the settings, shown in the view's settings button and in Obsidian's settings. */
+type NumKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings]
+type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
+type Field =
+  | { type: 'slider'; key: NumKey; name: string; desc: string; min: number; max: number; step: number }
+  | { type: 'toggle'; key: BoolKey; name: string; desc: string }
+  | { type: 'dropdown'; key: 'minimapCorner'; name: string; desc: string; options: Record<string, string> }
+  | { type: 'text'; key: 'keep'; name: string; desc: string }
+
+/** The settings, in groups. One list for both forms: the view's settings button and Obsidian's settings. */
+const FIELDS: { heading: string; items: Field[] }[] = [
+  {
+    heading: 'Cards',
+    items: [
+      { type: 'slider', key: 'cardWidth', name: 'Card width', desc: 'Width of one column, in pixels.', min: 240, max: 900, step: 10 },
+      { type: 'slider', key: 'fontSize', name: 'Font size', desc: 'In pixels.', min: 10, max: 24, step: 1 },
+      { type: 'slider', key: 'cardGap', name: 'Gap between cards', desc: 'In pixels.', min: 0, max: 40, step: 1 },
+      { type: 'slider', key: 'columnGap', name: 'Gap between columns', desc: 'In pixels.', min: 0, max: 120, step: 2 },
+      { type: 'slider', key: 'inactiveOpacity', name: 'Inactive card opacity', desc: 'Cards off the active branch, in percent.', min: 5, max: 100, step: 5 },
+      { type: 'slider', key: 'foldLines', name: 'Lines in a folded card', desc: 'Lines a folded card shows below its title. Z folds and unfolds a card.', min: 0, max: 20, step: 1 },
+      { type: 'toggle', key: 'numbers', name: 'Card numbers', desc: 'Show 1.2.1 on each card. View only; the file does not change.' },
+      { type: 'toggle', key: 'rtl', name: 'Right to left', desc: 'Columns run from right to left: the top level on the right. ← and → swap.' },
+      { type: 'toggle', key: 'wordCount', name: 'Word count', desc: "Show the words of the active card, its branch and its parent's branch in the status bar." }
+    ]
+  },
+  {
+    heading: 'Minimap',
+    items: [
+      { type: 'toggle', key: 'minimap', name: 'Minimap', desc: 'Show the tree as a small ring in a corner. Click a card in it to go there. Key: m.' },
+      { type: 'slider', key: 'minimapSize', name: 'Minimap size', desc: 'Width and height, in pixels.', min: 120, max: 400, step: 10 },
+      {
+        type: 'dropdown',
+        key: 'minimapCorner',
+        name: 'Minimap corner',
+        desc: 'Where the minimap sits on the columns.',
+        options: Object.fromEntries(CORNERS.map((k) => [k, k.replace('-', ' ')]))
+      }
+    ]
+  },
+  {
+    heading: 'Focus',
+    items: [
+      { type: 'toggle', key: 'foldAll', name: 'Fold all', desc: 'Every card but the active one shows its title and first lines. The file does not change. Key: shift+z.' },
+      { type: 'toggle', key: 'focus', name: 'Focus mode', desc: 'Show only the active card, its parents, its children and a few cards around them. Key: f.' },
+      { type: 'slider', key: 'buffer', name: 'Cards around the focus', desc: 'How many cards to keep above and below the active card and its parents.', min: 0, max: 20, step: 1 },
+      { type: 'text', key: 'keep', name: 'Labels that stay shown', desc: 'Cards with any of these labels stay shown in focus mode. The first is what p adds. Space between.' },
+      { type: 'toggle', key: 'centerH', name: 'Center the active column', desc: 'Off: scroll only as far as it takes to show it.' }
+    ]
+  },
+  {
+    heading: 'Motion',
+    items: [{ type: 'slider', key: 'speed', name: 'Scroll speed', desc: 'Milliseconds a scroll takes when the selection moves. 0: no animation.', min: 0, max: 1000, step: 25 }]
+  }
+]
+
+/** The settings as Obsidian's declarative definitions (Obsidian 1.13 and later: they show in settings search). */
+function settingDefinitions(plugin: TreeWriterPlugin, redraw: () => void): SettingDefinitionItem[] {
+  return [
+    ...FIELDS.map(
+      (g): SettingDefinitionItem => ({
+        type: 'group',
+        heading: g.heading,
+        items: g.items.map(({ name, desc, ...control }) => ({ name, desc, control: { ...control, defaultValue: DEFAULTS[control.key] } }) as SettingDefinition)
+      })
+    ),
+    { name: 'Reset to defaults', action: () => void plugin.update(DEFAULTS).then(redraw) }
+  ]
+}
+
+/** The settings as a form drawn into `el`: the view's settings button, and Obsidian before 1.13. */
 function settingsForm(el: HTMLElement, plugin: TreeWriterPlugin) {
   const s = plugin.settings
-  const slider = (name: string, desc: string, key: keyof Settings, min: number, max: number, step: number) =>
-    new Setting(el)
-      .setName(name)
-      .setDesc(desc)
-      .addSlider((c) =>
-        c
-          .setLimits(min, max, step)
-          .setValue(s[key] as number)
-          .setDynamicTooltip()
-          .onChange((v) => void plugin.update({ [key]: v }))
-      )
-  const toggle = (name: string, desc: string, key: keyof Settings) =>
-    new Setting(el)
-      .setName(name)
-      .setDesc(desc)
-      .addToggle((c) => c.setValue(s[key] as boolean).onChange((v) => void plugin.update({ [key]: v })))
-
-  new Setting(el).setName('Cards').setHeading()
-  slider('Card width', 'Width of one column, in pixels.', 'cardWidth', 240, 900, 10)
-  slider('Font size', 'In pixels.', 'fontSize', 10, 24, 1)
-  slider('Gap between cards', 'In pixels.', 'cardGap', 0, 40, 1)
-  slider('Gap between columns', 'In pixels.', 'columnGap', 0, 120, 2)
-  slider('Inactive card opacity', 'Cards off the active branch, in percent.', 'inactiveOpacity', 5, 100, 5)
-  slider('Lines in a folded card', 'Lines a folded card shows below its title. Z folds and unfolds a card.', 'foldLines', 0, 20, 1)
-  toggle('Card numbers', 'Show 1.2.1 on each card. View only; the file does not change.', 'numbers')
-  toggle('Right to left', 'Columns run from right to left: the top level on the right. ← and → swap.', 'rtl')
-  toggle('Word count', 'Show the words of the active card, its branch and its parent\'s branch in the status bar.', 'wordCount')
-  new Setting(el).setName('Minimap').setHeading()
-  toggle('Minimap', 'Show the tree as a small ring in a corner. Click a card in it to go there. Key: m.', 'minimap')
-  slider('Minimap size', 'Width and height, in pixels.', 'minimapSize', 120, 400, 10)
-  new Setting(el)
-    .setName('Minimap corner')
-    .setDesc('Where the minimap sits on the columns.')
-    .addDropdown((c) =>
-      c
-        .addOptions(Object.fromEntries(CORNERS.map((k) => [k, k.replace('-', ' ')])))
-        .setValue(s.minimapCorner)
-        .onChange((v) => void plugin.update({ minimapCorner: v as Corner }))
-    )
-  new Setting(el).setName('Focus').setHeading()
-  toggle('Fold all', 'Every card but the active one shows its title and first lines. The file does not change. Key: shift+z.', 'foldAll')
-  toggle('Focus mode', 'Show only the active card, its parents, its children and a few cards around them. Key: f.', 'focus')
-  slider('Cards around the focus', 'How many cards to keep above and below the active card and its parents.', 'buffer', 0, 20, 1)
-  new Setting(el)
-    .setName('Labels that stay shown')
-    .setDesc('Cards with any of these labels stay shown in focus mode. The first is what p adds. Space between.')
-    .addText((c) => c.setValue(s.keep).onChange((v) => void plugin.update({ keep: v })))
-  toggle('Center the active column', 'Off: scroll only as far as it takes to show it.', 'centerH')
-  new Setting(el).setName('Motion').setHeading()
-  slider('Scroll speed', 'Milliseconds a scroll takes when the selection moves. 0: no animation.', 'speed', 0, 1000, 25)
+  const set = (next: Partial<Settings>) => void plugin.update(next)
+  for (const g of FIELDS) {
+    new Setting(el).setName(g.heading).setHeading()
+    for (const f of g.items) {
+      const row = new Setting(el).setName(f.name).setDesc(f.desc)
+      if (f.type === 'slider') row.addSlider((c) => c.setLimits(f.min, f.max, f.step).setValue(s[f.key]).onChange((v) => set({ [f.key]: v })))
+      else if (f.type === 'toggle') row.addToggle((c) => c.setValue(s[f.key]).onChange((v) => set({ [f.key]: v })))
+      else if (f.type === 'dropdown') row.addDropdown((c) => c.addOptions(f.options).setValue(s[f.key]).onChange((v) => set({ [f.key]: v as Corner })))
+      else row.addText((c) => c.setValue(s[f.key]).onChange((v) => set({ [f.key]: v })))
+    }
+  }
   new Setting(el).addButton((b) =>
     b.setButtonText('Reset to defaults').onClick(async () => {
       await plugin.update(DEFAULTS)
@@ -233,7 +264,18 @@ class SettingsTab extends PluginSettingTab {
     super(app, plugin)
   }
 
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return settingDefinitions(this.plugin, () => this.update())
+  }
+
+  // Writes through the plugin, so open views follow the change.
+  setControlValue(key: string, value: unknown) {
+    return this.plugin.update({ [key]: value })
+  }
+
+  // Obsidian 1.13 and later draws the definitions; older versions call this.
   display() {
+    if (requireApiVersion('1.13.0')) return super.display()
     this.containerEl.empty()
     settingsForm(this.containerEl, this.plugin)
   }
@@ -257,7 +299,7 @@ export default class TreeWriterPlugin extends Plugin {
 
     this.addCommand({
       id: 'toggle',
-      name: 'Toggle between Markdown and MD Tree Writer',
+      name: 'Toggle between Markdown and tree view',
       checkCallback: (checking) => {
         const leaf = this.app.workspace.getMostRecentLeaf()
         const type = leaf?.view.getViewType()

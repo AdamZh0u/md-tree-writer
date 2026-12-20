@@ -8,19 +8,13 @@
 Write Markdown as a tree of cards: plan the outline on the left, write the text on the right.
 An Obsidian plugin.
 
-> Syntax, then, is an app that uses a tree of phrases to translate a web of thoughts into a
-> string of words.
->
-> — Steven Pinker, *The Sense of Style* (2014), ch. 4
-
 ![Plan in the outline on the left (claim, parts, points); write the paragraphs in the leaves on the right](docs/images/hero.png)
 
 ## Why a tree
 
 Thoughts are a web; a text is a string of words. Writing is hard because the writer must find a
-tree between the two, and keep the whole tree in mind while writing one sentence. Pinker's tree is
-the tree of a sentence; the same holds for a whole text. MD Tree Writer makes that tree the place
-where you write:
+tree between the two, and keep the whole tree in mind while writing one sentence. MD Tree Writer
+makes that tree the place where you write:
 
 - **Plan in the outline.** The left columns hold the claim, its parts and the points under
   them. Change the order of ideas there, where a move is one key.
@@ -48,7 +42,7 @@ The two common tools each keep one side:
 - **Split, merge, add parent**, drag and drop, move to a named card (`⇧ M`).
 - **Focus**: show only the active branch (`f`), or one branch with its parents (`⇧ F`).
 - **Fold and collapse**: show a card's first lines (`z`, `⇧ Z` for all), hide a subtree (`c`).
-- **Labels** in the file: `pin`, `fold`, `collapse`, `todo`, any word; `#todo` searches them.
+- **Labels** in the file: `pin`, `fold`, `collapse`, `draft`, any word; `#draft` searches them.
 - **Soft delete** with restore to the original place; undo for everything.
 - **Ring view and minimap**: the whole tree as a circular dendrogram (`r`, `m`).
 - **Word count** for the card, its branch and its parent's branch.
@@ -101,9 +95,9 @@ always shows it. The `pin` label sits in the file.
 Not yet in the plugin directories ([how it will be published](docs/publishing.md)).
 
 Until then: `npm install && npm run build`, copy `dist/` to
-`<vault>/.obsidian/plugins/md-tree-writer`, and enable **MD Tree Writer** in Settings → Community
+`.obsidian/plugins/md-tree-writer` in your vault, and enable **MD Tree Writer** in Settings → Community
 plugins. Open a Markdown file with the list-tree button in its header, the file menu, or the
-command "Toggle between Markdown and MD Tree Writer".
+command "Toggle between Markdown and tree view".
 
 ## File format
 
@@ -113,7 +107,7 @@ The file is the source of truth; the view changes only the cards you edit.
 <!--section: 1 pin-->
 # Write in a tree
 
-<!--section: 1.1 todo-->
+<!--section: 1.1 draft-->
 Writing is hard.
 ```
 
@@ -124,7 +118,7 @@ use headings: one heading is one card. Example: [examples/write-in-a-tree.md](ex
 
 ```sh
 npm install
-npm run build && npm run typecheck && npm test
+npm run build && npm run typecheck && npm run lint && npm test
 ```
 
 The code is in `src/`, the styles in `styles.css`. See the [guide](docs/guide.md#files).
@@ -141,8 +135,7 @@ MD Tree Writer stands on two tools that showed how to write in a tree:
   Obsidian. MD Tree Writer reads and writes Lineage's section markers (`<!--section: 1.2-->`), so
   a file can move between the two plugins.
 
-The quote is from Steven Pinker, *The Sense of Style* (2014), chapter 4, "The Web, the Tree, and
-the String". No code is copied from either tool.
+No code is copied from either tool.
 
 We hope you enjoy writing in a tree. Issues and ideas are welcome.
 

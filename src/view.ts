@@ -1,3 +1,4 @@
+import { Platform } from 'obsidian'
 import {
   type Card,
   absorb,
@@ -75,6 +76,7 @@ export type Settings = {
   wordCount: boolean // words of the card, its branch and its parent's branch in the status bar
   rtl: boolean // columns run from right to left: the top level on the right
   foldAll: boolean // every card but the active one shows its title and first lines
+  zoom: number // scale of the columns; mod+= and mod+- change it
 }
 
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
@@ -98,7 +100,8 @@ export const DEFAULTS: Settings = {
   minimapCorner: 'top-left',
   wordCount: true,
   rtl: false,
-  foldAll: false
+  foldAll: false,
+  zoom: 1
 }
 
 export type MountOptions = {
@@ -128,38 +131,30 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   const on = { signal: stop.signal }
   root.classList.add('tv')
   root.tabIndex = -1
-  const cols = dom.createElement('div')
-  cols.className = 'cols'
-  const bar = dom.createElement('div')
-  bar.className = 'bar'
-  const find = dom.createElement('div')
-  find.className = 'find'
+  const cols = createDiv({ cls: 'cols' })
+  const bar = createDiv({ cls: 'bar' })
+  const find = createDiv({ cls: 'find' })
   find.hidden = true
-  const findInput = Object.assign(dom.createElement('input'), { placeholder: 'Search cards, #label', spellcheck: false })
-  const findCount = dom.createElement('span')
+  const findInput = createEl('input', { placeholder: 'Search cards, #label', attr: { spellcheck: 'false' } })
+  const findCount = createSpan()
   find.append(findInput, findCount)
-  const help = dom.createElement('div')
-  help.className = 'help'
+  const help = createDiv({ cls: 'help' })
   help.hidden = true
-  const menu = dom.createElement('div')
-  menu.className = 'tv-menu'
+  const menu = createDiv({ cls: 'tv-menu' })
   menu.hidden = true
-  const ringEl = dom.createElement('div')
-  ringEl.className = 'ring'
+  const ringEl = createDiv({ cls: 'ring' })
   ringEl.hidden = true
-  const miniEl = dom.createElement('div')
-  miniEl.className = 'minimap'
+  const miniEl = createDiv({ cls: 'minimap' })
   miniEl.hidden = true
-  const grow = Object.assign(dom.createElement('button'), { className: 'grow', textContent: '⤢', title: 'Ring view (R)' })
+  const grow = createEl('button', { cls: 'grow', text: '⤢', title: 'Ring view (R)' })
   miniEl.append(grow)
-  const mover = dom.createElement('div')
-  mover.className = 'mover'
+  const mover = createDiv({ cls: 'mover' })
   mover.hidden = true
   root.append(cols, ringEl, miniEl, bar, find, help, menu, mover)
 
   const session = host
   const renderMd = opts.markdown
-  const isMac = /Mac/.test(navigator.platform)
+  const isMac = Platform.isMacOS
 
   let doc: Doc = parse(session.value)
   let active: Card | null = shownCards(doc)[0] ?? null
@@ -192,16 +187,11 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   const back: number[] = [] // selection history, as document-order indexes
   const ahead: number[] = []
   const cursorAt = new Map<string, number>() // first line of a card -> last cursor position
-  let zoom = 1
   let settings: Settings = { ...DEFAULTS, ...opts.settings }
   let labelling: Card | null = null // the card whose labels are being edited
   let note = '' // a short message in the status bar
   let dragging: Card | null = null // a card being dragged
   let textDrag: { from: number; to: number } | null = null // text dragged out of the open editor
-  try {
-    zoom = Number(localStorage.getItem('md-tree-writer.zoom')) || 1
-  } catch {}
-  root.style.setProperty('--z', String(zoom))
 
   const firstLine = (raw: string) => raw.split('\n', 1)[0]
   const indexOf = (card: Card) => flatten(doc).indexOf(card)
@@ -518,18 +508,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   }
 
   async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
-      // Some hosts block the clipboard API; a selected textarea and the copy command still work.
-      const t = Object.assign(dom.createElement('textarea'), { value: text })
-      root.append(t)
-      t.select()
-      const ok = dom.execCommand('copy')
-      t.remove()
-      root.focus({ preventScroll: true })
-      if (!ok) throw new Error('copy')
-    }
+    await navigator.clipboard.writeText(text)
   }
 
   function copyOut(cards: Card[], what: string) {
@@ -629,8 +608,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     root.classList.toggle('searching', !!q)
     cols.replaceChildren()
     if (!active) {
-      const blank = dom.createElement('div')
-      blank.className = 'blank'
+      const blank = createDiv({ cls: 'blank' })
       blank.textContent = session.readOnly ? 'Empty file.' : 'Empty file. Press Enter to add a card.'
       cols.append(blank)
       status()
@@ -643,8 +621,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     if (vis) while (last >= 0 && !grid[last].some((g) => g.some((c) => vis.has(c)))) last--
     cols.append(spacer())
     for (const [i, groups] of grid.slice(0, last + 1).entries()) {
-      const col = dom.createElement('div')
-      col.className = 'col'
+      const col = createDiv({ cls: 'col' })
       if (settings.rtl) col.style.order = String(-i)
       col.append(shelf('top'), pad())
       // Hidden cards between shown ones become one `⋯ n hidden` line; a gap splits a group.
@@ -661,15 +638,14 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
           if (skipped) col.append(hiddenNote(skipped))
           skipped = 0
           if (!g) {
-            g = dom.createElement('div')
-            g.className = 'group'
+            g = createDiv({ cls: 'group' })
             groupOf.set(g, group[0].parent)
             if (group.includes(cur) || group[0].parent === cur) g.classList.add('near')
             col.append(g)
           }
           const el = cardEl(card, cur, q)
           if (el.classList.contains('kept')) {
-            const mark = Object.assign(dom.createElement('div'), { className: 'pin-mark' })
+            const mark = createDiv({ cls: 'pin-mark' })
             marks.set(card, mark)
             g.append(mark)
             pins.push(card)
@@ -700,7 +676,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     if (!editing && !labelling && (dom.activeElement === dom.body || !dom.activeElement)) root.focus({ preventScroll: true })
     drawMini()
     placePins()
-    requestAnimationFrame(() => center(smooth))
+    window.requestAnimationFrame(() => center(smooth))
   }
 
   /** The minimap: the tree as a small ring; the cards in sight in the columns stand out. */
@@ -714,9 +690,8 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   /** A column's top or bottom edge that holds its pinned cards out of sight on that side. It has
    *  no height, so it does not move the cards. */
   function shelf(edge: 'top' | 'bottom') {
-    const el = dom.createElement('div')
-    el.className = `shelf ${edge}`
-    el.append(dom.createElement('div'))
+    const el = createDiv({ cls: `shelf ${edge}` })
+    el.append(createDiv())
     return el
   }
 
@@ -724,7 +699,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   /** On scroll: place the pins again, once a frame. */
   function fillShelves() {
     if (shelfFrame) return
-    shelfFrame = requestAnimationFrame(() => {
+    shelfFrame = window.requestAnimationFrame(() => {
       shelfFrame = 0
       placePins()
     })
@@ -757,7 +732,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
 
   function markSeen() {
     if (miniEl.hidden || seenFrame) return
-    seenFrame = requestAnimationFrame(() => {
+    seenFrame = window.requestAnimationFrame(() => {
       seenFrame = 0
       const box = cols.getBoundingClientRect()
       const inSight = new Set<Card>()
@@ -793,11 +768,11 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   }
 
   function hiddenNote(n: number) {
-    return Object.assign(dom.createElement('div'), { className: 'hidden-n', textContent: `⋯ ${n} hidden` })
+    return createDiv({ cls: 'hidden-n', text: `⋯ ${n} hidden` })
   }
 
   function spacer() {
-    return Object.assign(dom.createElement('div'), { className: 'spacer' })
+    return createDiv({ cls: 'spacer' })
   }
 
   function applySettings() {
@@ -811,6 +786,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     root.classList.toggle('no-center', !settings.centerH)
     root.classList.toggle('rtl', settings.rtl)
     root.style.setProperty('--mini', `${settings.minimapSize}px`)
+    root.style.setProperty('--z', String(settings.zoom))
     miniEl.dataset.corner = CORNERS.includes(settings.minimapCorner) ? settings.minimapCorner : 'top-left'
   }
 
@@ -829,14 +805,12 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   }
 
   function pad() {
-    const p = dom.createElement('div')
-    p.className = 'pad'
+    const p = createDiv({ cls: 'pad' })
     return p
   }
 
   function cardEl(card: Card, cur: Card, q: string): HTMLElement {
-    const el = dom.createElement('div')
-    el.className = `tv-card ${lv(card)}`
+    const el = createDiv({ cls: `tv-card ${lv(card)}` })
     if (labels(card).some((l) => keepLabels().includes(l))) el.classList.add('kept')
     tone(el, card)
     if (card === cur) el.classList.add('active')
@@ -851,15 +825,15 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
       // Labels and the number share one row at the top right; editing labels takes a full row.
       const num = nums.get(card)
       const tags = labels(card)
-      const meta = Object.assign(dom.createElement('div'), { className: 'meta' })
+      const meta = createDiv({ cls: 'meta' })
       if (tags.length && labelling !== card) meta.append(chips(card, tags))
-      if (num) meta.append(Object.assign(dom.createElement('span'), { className: 'num', textContent: num }))
+      if (num) meta.append(createSpan({ cls: 'num', text: num }))
       if (meta.childElementCount) el.append(meta)
       if (labelling === card) el.append(chips(card, tags))
       const text = editText(card)
       if (text === '' || /^#{1,6} ?$/.test(text)) el.classList.add('empty')
       else {
-        const md = Object.assign(dom.createElement('div'), { className: 'md' })
+        const md = createDiv({ cls: 'md' })
         el.append(md)
         // A folded card shows its title and first lines; the note below unfolds it.
         // Fold all folds every card but the active one; the fold label folds a card for good.
@@ -867,7 +841,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
         const fold = folded ? foldText(text, settings.foldLines) : null
         const drawn = renderMd(md, fold ? fold.text : text)
         if (fold?.more) {
-          const note = Object.assign(dom.createElement('div'), { className: 'folded', textContent: `⋯ ${fold.more} more line${fold.more === 1 ? '' : 's'}` })
+          const note = createDiv({ cls: 'folded', text: `⋯ ${fold.more} more line${fold.more === 1 ? '' : 's'}` })
           note.addEventListener('click', (e) => {
             e.stopPropagation()
             if (tags.includes(FOLD)) toggleFold(card)
@@ -880,7 +854,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     }
     if (editing?.card !== card && labels(card).includes(COLLAPSE) && card.children.length) {
       const n = flatten({ roots: card.children, finalNewline: false, format: doc.format }).length
-      const note = Object.assign(dom.createElement('div'), { className: 'folded', textContent: `▸ ${n} card${n === 1 ? '' : 's'} under it` })
+      const note = createDiv({ cls: 'folded', text: `▸ ${n} card${n === 1 ? '' : 's'} under it` })
       note.addEventListener('click', (e) => {
         e.stopPropagation()
         toggleLabel(COLLAPSE, [card], 'Collapses')
@@ -919,12 +893,12 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
 
   /** Where a click lands in the card's text: the clicked text node, found in the raw text. */
   function clickOffset(e: MouseEvent, card: Card): number | undefined {
-    const range = dom.caretRangeFromPoint?.(e.clientX, e.clientY)
-    const node = range?.startContainer
-    if (!range || !node || node.nodeType !== Node.TEXT_NODE || node.parentElement?.closest('.num, .chips')) return
+    const pos = dom.caretPositionFromPoint?.(e.clientX, e.clientY)
+    const node = pos?.offsetNode
+    if (!pos || !node || node.nodeType !== Node.TEXT_NODE || node.parentElement?.closest('.num, .chips')) return
     const text = editText(card)
     const at = text.indexOf(node.textContent ?? '')
-    return at < 0 ? undefined : at + range.startOffset
+    return at < 0 ? undefined : at + pos.offset
   }
 
   /** `#name` matches cards with a label that starts with `name`; other text matches card text and labels. */
@@ -942,20 +916,19 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   }
 
   function chips(card: Card, tags: string[]): HTMLElement {
-    const row = dom.createElement('div')
-    row.className = 'chips'
+    const row = createDiv({ cls: 'chips' })
     if (labelling !== card) {
       for (const l of tags) {
-        const chip = Object.assign(dom.createElement('span'), { className: 'chip', textContent: l })
+        const chip = createSpan({ cls: 'chip', text: l })
         chip.style.setProperty('--hue', String(hue(l)))
         row.append(chip)
       }
       return row
     }
-    const input = Object.assign(dom.createElement('input'), {
+    const input = createEl('input', {
       value: tags.join(' '),
       placeholder: 'labels, space between',
-      spellcheck: false
+      attr: { spellcheck: 'false' }
     })
     input.addEventListener('mousedown', (e) => e.stopPropagation())
     input.addEventListener('keydown', (e) => {
@@ -969,9 +942,9 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
         render()
       }
     })
-    input.addEventListener('blur', () => setTimeout(() => labelling === card && saveLabels(card, input.value), 0))
+    input.addEventListener('blur', () => window.setTimeout(() => labelling === card && saveLabels(card, input.value), 0))
     row.append(input)
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       input.focus()
       input.select()
     })
@@ -1003,7 +976,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   function tell(text: string) {
     note = text
     status()
-    setTimeout(() => {
+    window.setTimeout(() => {
       if (note === text) {
         note = ''
         status()
@@ -1025,7 +998,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
       let from = 0
       while (i >= 0) {
         frag.append(text.slice(from, i))
-        const m = dom.createElement('mark')
+        const m = createEl('mark')
         m.textContent = text.slice(i, i + q.length)
         frag.append(m)
         from = i + q.length
@@ -1042,7 +1015,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
    *  same element replaces the running one. The browser's smooth scroll has no duration to set. */
   function glide(el: HTMLElement, to: { top?: number; left?: number }, smooth: boolean) {
     const running = glides.get(el)
-    if (running) cancelAnimationFrame(running)
+    if (running) window.cancelAnimationFrame(running)
     glides.delete(el)
     const top0 = el.scrollTop
     const left0 = el.scrollLeft
@@ -1060,15 +1033,15 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
       const e = 1 - (1 - p) ** 3
       el.scrollTop = top0 + (top1 - top0) * e
       el.scrollLeft = left0 + (left1 - left0) * e
-      if (p < 1) glides.set(el, requestAnimationFrame(step))
+      if (p < 1) glides.set(el, window.requestAnimationFrame(step))
       else glides.delete(el)
     }
-    glides.set(el, requestAnimationFrame(step))
+    glides.set(el, window.requestAnimationFrame(step))
   }
 
   function stopGlide(el: HTMLElement) {
     const running = glides.get(el)
-    if (running) cancelAnimationFrame(running)
+    if (running) window.cancelAnimationFrame(running)
     glides.delete(el)
   }
 
@@ -1146,7 +1119,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
       ? `${show('Escape')} save · ${show('shift+Escape')} discard · ${show('mod+j')} ${show('mod+k')} ${show('mod+l')} split`
       : `${show('Enter')} edit · ${show('/')} search · ${show('?')} all keys` +
         (settings.focus ? ` · ${show('f')} focus ±${settings.buffer}` : '') +
-      (zoom !== 1 ? ` · ${Math.round(zoom * 100)}%` : '') +
+      (settings.zoom !== 1 ? ` · ${Math.round(settings.zoom * 100)}%` : '') +
         (session.readOnly ? ' · read-only' : '')
     // Words follow the title: Obsidian's own status bar floats over the right end.
     bar.replaceChildren(...parts, el('span', note ? 'keys note' : 'keys', ...rich(note || keys)))
@@ -1158,9 +1131,8 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   }
 
   /** An element with a class and children; strings become text nodes. */
-  function el(tag: string, className: string, ...kids: (string | Node)[]): HTMLElement {
-    const e = dom.createElement(tag)
-    if (className) e.className = className
+  function el(tag: keyof HTMLElementTagNameMap, className: string, ...kids: (string | Node)[]): HTMLElement {
+    const e = createEl(tag, className ? { cls: className } : undefined)
     e.append(...kids)
     return e
   }
@@ -1271,7 +1243,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
       keys: bindings.filter((b) => b.when !== 'view').flatMap((b) => b.keys),
       onBlur() {
         // A re-render moves the editor and focuses it again; only a real focus move closes it.
-        setTimeout(() => {
+        window.setTimeout(() => {
           if (editing?.ed === ed && !ed.hasFocus() && dom.hasFocus()) finishEdit()
         }, 0)
       }
@@ -1393,13 +1365,11 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   }
 
   function setZoom(z: number) {
-    zoom = Math.round(Math.min(1.6, Math.max(0.5, z)) * 10) / 10
-    root.style.setProperty('--z', String(zoom))
-    try {
-      localStorage.setItem('md-tree-writer.zoom', String(zoom))
-    } catch {}
+    settings = { ...settings, zoom: Math.round(Math.min(1.6, Math.max(0.5, z)) * 10) / 10 }
+    opts.onSettings?.(settings)
+    applySettings()
     status()
-    requestAnimationFrame(() => center(false))
+    window.requestAnimationFrame(() => center(false))
   }
 
 
@@ -1422,7 +1392,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   }
 
   function button(cls: string, text: string, tip: string): HTMLButtonElement {
-    const b = Object.assign(dom.createElement('button'), { className: cls, textContent: text, title: tip })
+    const b = createEl('button', { cls: cls, text: text, title: tip })
     b.tabIndex = -1
     b.addEventListener('mousedown', (e) => {
       e.preventDefault()
@@ -1617,10 +1587,10 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
   let moveList: Card[] = []
   let moveAt = 0
   let moveZone: Zone = 'after'
-  const moveInput = Object.assign(dom.createElement('input'), { placeholder: 'Move to: a title or a number', spellcheck: false })
-  const moveZones = Object.assign(dom.createElement('div'), { className: 'zones' })
-  const moveRows = Object.assign(dom.createElement('div'), { className: 'rows' })
-  mover.append(Object.assign(dom.createElement('div'), {}))
+  const moveInput = createEl('input', { placeholder: 'Move to: a title or a number', attr: { spellcheck: 'false' } })
+  const moveZones = createDiv({ cls: 'zones' })
+  const moveRows = createDiv({ cls: 'rows' })
+  mover.append(createDiv())
   mover.firstElementChild!.append(moveInput, moveZones, moveRows)
 
   function openMove() {
@@ -1652,7 +1622,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     moveAt = Math.min(moveAt, Math.max(0, moveList.length - 1))
     moveZones.replaceChildren(
       ...ZONES.map(([z, name]) => {
-        const b = Object.assign(dom.createElement('button'), { className: z === moveZone ? 'on' : '', textContent: name })
+        const b = createEl('button', { cls: z === moveZone ? 'on' : '', text: name })
         b.addEventListener('mousedown', (e) => {
           e.preventDefault()
           moveZone = z
@@ -1660,12 +1630,11 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
         })
         return b
       }),
-      Object.assign(dom.createElement('span'), { textContent: 'Tab: place · ↑↓: card · Enter: move' })
+      createSpan({ text: 'Tab: place · ↑↓: card · Enter: move' })
     )
     moveRows.replaceChildren(
       ...moveList.slice(0, 500).map((c, i) => {
-        const row = dom.createElement('div')
-        row.className = `row ${lv(c)}${i === moveAt ? ' on' : ''}`
+        const row = createDiv({ cls: `row ${lv(c)}${i === moveAt ? ' on' : ''}` })
         row.style.paddingLeft = `${14 + (depth(c) - 1) * 14}px`
         row.append(el('span', 'num', nums.get(c) ?? ''), title(c) || 'Untitled')
         row.addEventListener('mousedown', (e) => {
@@ -1747,11 +1716,11 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     menu.replaceChildren()
     for (const item of menuItems) {
       if (item === '-') {
-        menu.append(dom.createElement('hr'))
+        menu.append(createEl('hr'))
         continue
       }
       const [label, key, danger] = item as [string, string, boolean?]
-      const b = Object.assign(dom.createElement('button'), { className: danger ? 'danger' : '' })
+      const b = createEl('button', { cls: danger ? 'danger' : '' })
       b.append(el('span', '', label), ...rich(show(key)))
       b.addEventListener('mousedown', (e) => e.preventDefault())
       b.addEventListener('click', () => {
@@ -1798,7 +1767,6 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     run: () => void
   }
 
-  const sel = (card: Card | null | undefined) => () => select(card)
   const bindings: Binding[] = [
     { group: 'Move', label: 'Card above / below in the column', keys: ['ArrowUp', 'k', 'ArrowDown', 'j'], when: 'view', run: () => {} },
     { group: 'Move', label: 'Parent', keys: ['ArrowLeft', 'h', 'g'], when: 'view', run: () => select(active?.parent) },
@@ -1880,8 +1848,8 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     'mod+shift+ArrowDown': () => mergePicked() || structural((c) => merge(doc, c, 1) ?? false),
     'mod+z': () => undoRedo(undo, redo),
     'mod+shift+z': () => undoRedo(redo, undo),
-    'mod+=': () => setZoom(zoom + 0.1),
-    'mod+-': () => setZoom(zoom - 0.1),
+    'mod+=': () => setZoom(settings.zoom + 0.1),
+    'mod+-': () => setZoom(settings.zoom - 0.1),
     'mod+0': () => setZoom(1)
   }
 
@@ -2018,7 +1986,7 @@ export function mount(root: HTMLElement, host: DocHost, opts: MountOptions): Vie
     (e) => {
       if (!(isMac ? e.metaKey : e.ctrlKey) && !e.ctrlKey) return
       e.preventDefault()
-      setZoom(zoom + (e.deltaY < 0 ? 0.1 : -0.1))
+      setZoom(settings.zoom + (e.deltaY < 0 ? 0.1 : -0.1))
     },
     { passive: false, signal: stop.signal }
   )
